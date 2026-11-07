@@ -130,6 +130,55 @@ ABBREVIATIONS = {"jr.", "sr.", "dr.", "mr.", "mrs.", "ms.", "st.", "ste.",
                  "ltd.", "wm.", "chas.", "geo.", "jos.", "jas.", "ed.",
                  "eds.", "ph.d.", "corp.", "assn.", "dept.", "univ."}
 
+# Words that mean an "X And Y" string is an organisation / phrase, not two people.
+AND_BLOCK = {"of", "in", "the", "by", "for", "at", "on", "to", "with", "illustrated",
+             "introduction", "editor", "editors", "homes", "gardens", "garden",
+             "lawn", "college", "association", "society", "institute", "press",
+             "books", "publishers", "staff", "company", "language", "experts"}
+
+"""
+    Split 'X And Y' (also 'X & Y') into two people.
+      'Margaret Weis And Tracy Hickman' -> two full names
+      'Sally And Rob Rains'             -> 'Sally Rains', 'Rob Rains' (shared surname)
+    Organisations ('Better Homes And Gardens Books') are left alone.
+"""
+def expand_and(chunk):
+    if "(" in chunk or ", " in chunk:
+        return [chunk]
+    parts = re.split(r"\s+(?:and|&)\s+", chunk, flags=re.I)
+    if len(parts) != 2:
+        return [chunk]
+    left, right = parts[0].split(), parts[1].split()
+    if any(w.lower().strip(".") in AND_BLOCK for w in left + right):
+        return [chunk]
+    if len(left) == 1 and 2 <= len(right) <= 3:          # 'Sally And Rob Rains'
+        return [f"{left[0]} {right[-1]}", " ".join(right)]
+    if len(left) >= 2 and len(right) >= 2:               # two full names
+        return [" ".join(left), " ".join(right)]
+    return [chunk]
+
+"""
+    Some records are mangled as 'First; Last, First Last' (the space after a
+    comma/semicolon sits where the name break should be), e.g.
+        'Margaret; Williams, Michael; Hickman, Tracy; Copyr'
+    ';' joins a first name to its surname and ', ' ends the name.
+"""
+def split_semicolon_pairs(chunk):
+    if not re.match(r"[^;,]+; ", chunk) or ", " not in chunk:
+        return None
+    toks = re.split(r"(; |, )", chunk)
+    names, cur, i = [], toks[0], 1
+    while i < len(toks):
+        delim, nxt = toks[i], toks[i + 1]
+        if delim == "; ":
+            cur += " " + nxt
+        else:
+            names.append(cur)
+            cur = nxt
+        i += 2
+    names.append(cur)
+    return names
+
 """
     In the source, authors are separated by a comma WITHOUT a following
     space ("Mark P. O. Morford,Robert J. Lenardon").  A comma FOLLOWED by a
@@ -138,14 +187,16 @@ ABBREVIATIONS = {"jr.", "sr.", "dr.", "mr.", "mrs.", "ms.", "st.", "ste.",
 """
 def split_authors(field):
     chunks = re.split(r",(?! )", field)
+    parts = []
+    for chunk in chunks:
+        pairs = split_semicolon_pairs(chunk)
+        for piece in (pairs if pairs is not None else chunk.split(";")):
+            parts.extend(expand_and(piece))
     # The source export truncated long author lists at a fixed width, which
     # leaves a cut-off last author ('...,Patty Mitchell,Na').  A trailing
     # single word of 1-3 letters in a multi-author field is such a fragment.
-    if len(chunks) >= 2 and re.fullmatch(r"[^\W\d_]{1,3}", chunks[-1].strip()):
-        chunks = chunks[:-1]
-    parts = []
-    for chunk in chunks:
-        parts.extend(chunk.split(";"))
+    if len(parts) >= 2 and re.fullmatch(r"[^\W\d_]{1,3}", parts[-1].strip()):
+        parts = parts[:-1]
     return parts
 
 # Remove role notes such as '(Editor)', '(Narrator)', '(Anson)' and truncated ones such as '(Co' at the end of a string.
@@ -183,6 +234,12 @@ def reorder_comma_name(name):
 
 # 'Emmuska Orczy Orczy' -> 'Emmuska Orczy'; 'W.G. W.G. Moore' -> 'W.G. Moore'.
 def dedupe_adjacent(name):
+    # 'W. G. W. G. Moore' -> 'W. G. Moore' (a whole leading block repeated)
+    toks = [w.lower().strip(".") for w in name.split(" ")]
+    for k in range(len(toks) // 2, 1, -1):
+        if toks[:k] == toks[k:2 * k]:
+            name = " ".join(name.split(" ")[k:])
+            break
     out = []
     for w in name.split(" "):
         is_initial = re.fullmatch(r"[^\W\d_]\.?", w) is not None   # 'J. J. Abrams' is fine

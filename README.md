@@ -17,8 +17,8 @@ We were given two raw CSV files: `books.csv` and `borrowers.csv`. Milestone 1 sp
 | File | What it is | Rows |
 |---|---|---|
 | `books.csv` | BOOK table: `Isbn`, `Isbn13`, `Title` | 25,001 |
-| `authors.csv` | AUTHORS table: `Author_id`, `Name` | 15,272 |
-| `book_authors.csv` | BOOK_AUTHORS table: links each book to its authors | 30,059 |
+| `authors.csv` | AUTHORS table: `Author_id`, `Name` | 15,275 |
+| `book_authors.csv` | BOOK_AUTHORS table: links each book to its authors | 30,075 |
 | `borrowers.csv` | BORROWER table: `Card_id`, `Ssn`, `Bname`, `First_name`, `Last_name`, `Email`, `Address`, `Phone` | 1,000 |
 | `normalize.py` | Creates the four CSV files above from the raw data | |
 | `verify.py` | Checks the output for mistakes | |
@@ -91,6 +91,9 @@ This creates a database named `library`. If you already have one with that name,
   | `Harold N., M.D. Levinson` | `Harold N. Levinson` |
   | `Arthur Conan, Sir Doyle` | `Arthur Conan Doyle` |
 
+- **Mangled `First; Last, First Last` records:** `Margaret; Williams, Michael; Hickman` becomes `Margaret Williams` and `Michael Hickman`.
+- **"And" between people:** `Sally And Rob Rains` becomes `Sally Rains` and `Rob Rains`; `Margaret Weis And Tracy Hickman` becomes two authors. Organizations such as `Better Homes And Gardens Books` are kept whole.
+- **Repeated names:** `W.G., W.G. Moore Moore` becomes `W. G. Moore`.
 - **Removing roles:** notes like `(Editor)`, `(Narrator)` and `(Illustrator)` are removed.
 - **Matching initials:** `C.S. Lewis`, `C. S Lewis` and `C S Lewis` all become `C. S. Lewis`.
 - **Removing junk:** `(none)`, `etc.`, `more`, `Unknown` and `Various` are removed. So are cut-off pieces of 1 to 3 letters at the end of a list that was too long (`...,Patty Mitchell,Na`).
